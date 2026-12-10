@@ -9,7 +9,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "build": "npm --prefix kheti/web install && npm --prefix kheti/web run build",
-    "deploy": "npm run build && npx --yes wrangler@4.53.0 deploy"
+    "deploy": "npx --yes wrangler@4.53.0 deploy",
+    "postinstall": "npm --prefix kheti/web install && npm --prefix kheti/web run build"
   },
   "dependencies": {
     "expo": "~51.0.22",
