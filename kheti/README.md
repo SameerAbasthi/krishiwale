@@ -1,0 +1,1 @@
+Kheti — AgriTech web application. The farmer-facing Next.js web app is in `web/`. See `web/CLOUDFLARE_DEPLOY.md` for Cloudflare Pages configuration. Supabase schema, RLS and storage migrations are in `backend/supabase/migrations/`. The Expo starter at repository root is preserved separately.
