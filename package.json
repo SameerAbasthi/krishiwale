@@ -1,12 +1,14 @@
 {
   "name": "krishiwale",
   "version": "1.0.0",
+  "private": true,
   "main": "expo/AppEntry.js",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "build": "npm --prefix kheti/web install && npm --prefix kheti/web run build"
   },
   "dependencies": {
     "expo": "~51.0.22",
@@ -16,6 +18,5 @@
   },
   "devDependencies": {
     "@babel/core": "^7.20.0"
-  },
-  "private": true
+  }
 }
