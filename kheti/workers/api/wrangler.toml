@@ -1,0 +1,11 @@
+name = "kheti-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-11"
+
+[[r2_buckets]]
+binding = "SCAN_IMAGES"
+bucket_name = "kheti-scan-images"
+
+[vars]
+SUPABASE_URL = "https://mltsogfaxjgkonfmoseb.supabase.co"
+APP_ORIGIN = "https://YOUR-CLOUDFLARE-PAGES-DOMAIN.pages.dev"
