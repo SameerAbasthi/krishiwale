@@ -1,4 +1,4 @@
-name = "kheti-api"
+name = "krishiwale-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-11"
 
@@ -8,4 +8,4 @@ bucket_name = "kheti-scan-images"
 
 [vars]
 SUPABASE_URL = "https://mltsogfaxjgkonfmoseb.supabase.co"
-APP_ORIGIN = "https://YOUR-CLOUDFLARE-PAGES-DOMAIN.pages.dev"
+APP_ORIGIN = "https://abasthi306.workers.dev"
