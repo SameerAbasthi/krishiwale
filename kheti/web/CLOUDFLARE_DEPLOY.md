@@ -1,26 +1,26 @@
 # KRISHIWALE website — Cloudflare Workers Builds
 
-This repository has two separate Cloudflare deployments:
+This repository contains two separate Cloudflare deployments:
 
-1. **Website Worker** — the static Next.js export from `kheti/web`, served using the repository-root `wrangler.jsonc`.
-2. **API Worker** — the authenticated crop-photo API in `kheti/workers/api`, deployed separately.
+1. **Website Worker** — a static Next.js export from `kheti/web`, served using the repository-root `wrangler.jsonc`.
+2. **API Worker** — the crop-photo API in `kheti/workers/api`, deployed separately.
 
 ## Configure the website Worker
 
-In Cloudflare Dashboard, open the `krishiwale` Worker → **Settings → Build**:
+In Cloudflare Dashboard, open the `krishiwale` Worker → **Settings → Build** and set:
 
 | Setting | Value |
 |---|---|
-| Production branch | `master` |
+| Production branch | `main` |
 | Root directory | `/` (repository root; leave blank if blank means root) |
 | Build command | Leave blank |
 | Deploy command | `npm run deploy` |
 
 Set the build environment variable `NODE_VERSION=20`.
 
-**Important:** Use `npm run deploy`, not plain `npx wrangler deploy`. The deploy script first runs `npm run build`, which installs the web app dependencies and generates `kheti/web/out`. Only after that does it run the pinned Wrangler CLI to publish the static files. This avoids Wrangler trying to upload an output directory that has not been generated yet.
+**The deploy command builds before publishing.** The root `deploy` script runs `npm run build`, which installs the web app dependencies and runs the Next.js static export. It then runs the pinned Wrangler CLI to publish `kheti/web/out`. Do not use plain `npx wrangler deploy`, because that can run before the output directory exists.
 
-The root Expo app is preserved for mobile development; it is not the website build target.
+The root Expo app is preserved for mobile development; it is not the website build target. The root `postinstall` hook has intentionally been removed so installing the mobile/root dependencies does not unexpectedly run a full website build.
 
 ## Website environment variables
 
@@ -34,12 +34,13 @@ Never expose a Supabase service-role/secret key in public build variables.
 
 ## API Worker deployment
 
-Deploy the API separately from `kheti/workers/api`. Follow that directory's README. Configure its `APP_ORIGIN` to the exact website Worker origin and set the website's `NEXT_PUBLIC_API_BASE_URL` to the API Worker URL.
+Deploy the API separately from `kheti/workers/api`. Follow that directory's README. Configure its `APP_ORIGIN` to the exact deployed website Worker origin and set the website's `NEXT_PUBLIC_API_BASE_URL` to the API Worker URL.
 
-## Notes
+## Important production checks
 
-- The Next.js app uses `output: "export"`; its static output is `kheti/web/out`.
-- The root `wrangler.jsonc` serves only `kheti/web/out` as static assets.
-- The existing R2 bucket name `kheti-scan-images` is retained to avoid breaking existing object references.
-- Supabase phone OTP and SMS provider configuration must be enabled in the Supabase project.
-- Do not run `npm audit fix --force` blindly. Review dependency updates separately and test them.
+- Confirm the root `wrangler.jsonc` assets directory exists after the build: `kheti/web/out`.
+- Confirm the website environment variables are set in Cloudflare before deploying.
+- Confirm Supabase phone OTP and the SMS provider are enabled in the Supabase project.
+- Keep the API R2 bucket private.
+- The scan API queues photos for expert review; it does not run an AI diagnosis model.
+- Do not put a Supabase service-role/secret key in browser-visible environment variables.
