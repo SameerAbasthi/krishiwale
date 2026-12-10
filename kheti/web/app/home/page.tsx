@@ -1,2 +1,42 @@
 "use client";
-import{useEffect,useState}from"react";import{useRouter}from"next/navigation";import Link from"next/link";import{useUser}from"@/lib/useUser";import{useI18n}from"@/lib/i18n";import{supabase}from"@/lib/supabase";export default function Home(){const u=useUser(),r=useRouter(),{t}=useI18n();const[farms,setFarms]=useState<any[]>([]),[name,setName]=useState(""),[area,setArea]=useState("");async function load(){if(!u)return;const{data}=await supabase.from("farms").select("id,name,area_acres").eq("owner_id",u.id).order("created_at",{ascending:false});setFarms(data||[])}useEffect(()=>{load()},[u]);async function add(){if(!u||!name.trim())return;const{error}=await supabase.from("farms").insert({owner_id:u.id,name:name.trim(),area_acres:area?Number(area):null});if(error)alert(error.message);else{name&&setName("");setArea("");load()}}return <div className="space-y-5"><header className="flex items-center justify-between"><h1 className="text-2xl font-bold">Kheti 🌱</h1><button onClick={async()=>{await supabase.auth.signOut();r.replace("/")}}>{t("logout")}</button></header><Link className="btn block text-center" href="/scan">{t("scan")}</Link><h2 className="text-xl font-bold">{t("farms")}</h2>{farms.map(f=><div className="panel" key={f.id}>{f.name} · {f.area_acres||"—"} acres</div>)}<section className="panel space-y-3"><input className="field" placeholder={t("farm")} value={name} onChange={e=>setName(e.target.value)}/><input className="field" placeholder={t("area")} value={area} onChange={e=>setArea(e.target.value)}/><button className="btn" onClick={add}>{t("add")}</button></section></div>}
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useUser } from "@/lib/useUser";
+import { useI18n } from "@/lib/i18n";
+import { supabase } from "@/lib/supabase";
+
+type Farm = { id: string; name: string; area_acres: number | null };
+export default function Home() {
+  const user = useUser(), router = useRouter(), { t } = useI18n();
+  const [farms,setFarms] = useState<Farm[]>([]);
+  const [name,setName] = useState("");
+  const [area,setArea] = useState("");
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState("");
+  const load = useCallback(async () => {
+    if (!user) return;
+    const { data, error } = await supabase.from("farms").select("id,name,area_acres").eq("owner_id",user.id).order("created_at",{ascending:false});
+    if (error) setError(error.message); else setFarms((data || []) as Farm[]);
+  },[user]);
+  useEffect(() => { void load(); },[load]);
+  async function add() {
+    if (!user || !name.trim()) return;
+    const parsed = area.trim() ? Number(area) : null;
+    if (parsed !== null && (!Number.isFinite(parsed) || parsed <= 0)) { setError("Enter a valid farm area greater than zero."); return; }
+    setBusy(true); setError("");
+    const { error } = await supabase.from("farms").insert({owner_id:user.id,name:name.trim(),area_acres:parsed});
+    setBusy(false);
+    if (error) setError(error.message);
+    else { setName(""); setArea(""); await load(); }
+  }
+  return <div className="space-y-6">
+    <header className="flex flex-wrap items-center justify-between gap-3"><Link href="/home" className="text-2xl font-extrabold">KRISHIWALE 🌱</Link><button className="rounded-xl border border-forest/20 px-4 py-2 text-sm font-semibold" onClick={async()=>{await supabase.auth.signOut();router.replace("/");}}>{t("logout")}</button></header>
+    <section className="rounded-3xl bg-forest p-6 text-white"><p className="text-sm text-lime-200">FARMER DASHBOARD</p><h1 className="mt-2 text-3xl font-extrabold">Your farms, in one place</h1><p className="mt-2 text-sm text-white/80">Manage farm details and submit crop photos for expert review.</p><Link className="mt-5 inline-block rounded-xl bg-white px-5 py-3 font-bold text-forest" href="/scan">{t("scan")}</Link></section>
+    <section className="space-y-3"><div className="flex items-center justify-between"><h2 className="text-xl font-extrabold">{t("farms")}</h2><span className="rounded-full bg-forest/10 px-3 py-1 text-sm">{farms.length} farms</span></div>
+      {farms.length===0 && <p className="rounded-2xl border border-dashed border-forest/25 p-5 text-sm text-forest/70">No farms added yet. Add your first farm below.</p>}
+      {farms.map(f=><article className="rounded-2xl bg-white p-4 shadow-sm" key={f.id}><p className="font-bold">{f.name}</p><p className="mt-1 text-sm text-forest/65">{f.area_acres ?? "Area not set"} {f.area_acres ? "acres" : ""}</p></article>)}
+    </section>
+    <section className="rounded-2xl bg-white p-5 shadow-sm space-y-3"><h2 className="text-lg font-extrabold">Add a farm</h2><input className="field" aria-label={t("farm")} placeholder={t("farm")} value={name} onChange={e=>setName(e.target.value)} /><input className="field" aria-label={t("area")} type="number" min="0.01" step="0.01" placeholder={t("area")} value={area} onChange={e=>setArea(e.target.value)} />{error&&<p className="err" role="alert">{error}</p>}<button className="btn" disabled={busy||!name.trim()} onClick={add}>{busy?t("loading"):t("add")}</button></section>
+  </div>;
+}
