@@ -39,5 +39,5 @@ Deploy the API separately from `krishiwale/workers/api`. Follow that directory's
 
 - Verify `krishiwale/web/out/index.html` exists after the build.
 - Confirm Supabase phone OTP and SMS provider configuration.
-- Keep the `kheti-scan-images` R2 bucket private.
+- Keep the existing `kheti-scan-images` R2 bucket private; its name is retained to avoid breaking stored object references.
 - The scan API queues photos for expert review; it does not perform AI diagnosis.
