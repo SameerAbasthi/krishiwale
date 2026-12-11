@@ -6,7 +6,7 @@
     "enabled": true
   },
   "assets": {
-    "directory": "./kheti/web/out",
+    "directory": "./krishiwale/web/out",
     "not_found_handling": "404-page",
     "html_handling": "force-trailing-slash"
   }
