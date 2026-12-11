@@ -20,6 +20,7 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -31,6 +32,27 @@ jobs:
         with:
           node-version: "20"
           cache: npm
+
+      - name: Validate deployment configuration
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL }}
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=()
+          [[ -n "$SUPABASE_URL" ]] || missing+=("NEXT_PUBLIC_SUPABASE_URL")
+          [[ -n "$SUPABASE_ANON_KEY" ]] || missing+=("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+          [[ -n "$API_BASE_URL" ]] || echo "::notice::NEXT_PUBLIC_API_BASE_URL is empty; only leave it empty if the frontend intentionally uses no separate API."
+          [[ -n "$CF_API_TOKEN" ]] || missing+=("CLOUDFLARE_API_TOKEN")
+          [[ -n "$CF_ACCOUNT_ID" ]] || missing+=("CLOUDFLARE_ACCOUNT_ID")
+          if (( ${#missing[@]} )); then
+            printf '::error::Missing required GitHub Actions secrets: %s\n' "${missing[*]}"
+            exit 1
+          fi
+          echo "Deployment secrets are present (values are not displayed)."
 
       - name: Install root dependencies
         run: npm ci
@@ -46,7 +68,7 @@ jobs:
         run: test -s krishiwale/web/out/index.html
 
       - name: Deploy website Worker
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
