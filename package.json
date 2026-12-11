@@ -8,7 +8,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "build": "npm --prefix kheti/web install --no-audit --no-fund && npm --prefix kheti/web run build",
+    "build": "npm --prefix krishiwale/web install --no-audit --no-fund && npm --prefix krishiwale/web run build",
     "deploy": "npm run build && npx --yes wrangler@4.53.0 deploy"
   },
   "dependencies": {
