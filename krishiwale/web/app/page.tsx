@@ -1,37 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useI18n } from "@/lib/i18n";
-
-export default function LandingPage() {
-  const { lang, toggle } = useI18n();
-  const hi = lang === "hi";
-  const features = hi ? [
-    ["🌾", "खेत का रिकॉर्ड", "अपने खेतों के नाम और क्षेत्रफल का रिकॉर्ड रखें।"],
-    ["📷", "फसल की फोटो भेजें", "फसल की तस्वीर विशेषज्ञ समीक्षा के लिए भेजें।"],
-    ["📱", "मोबाइल पर आसान", "मोबाइल पर सरल और सहज अनुभव।"],
-    ["🔐", "मोबाइल OTP लॉगिन", "अपने मोबाइल नंबर से लॉगिन करें।"]
-  ] : [
-    ["🌾", "Farm profiles", "Keep your farm names and acreage organised in one place."],
-    ["📷", "Crop photo submissions", "Submit crop photos for expert review. AI diagnosis is not active yet."],
-    ["📱", "Mobile-friendly", "A simple experience designed to work well on your phone."],
-    ["🔐", "Phone OTP sign-in", "Sign in with your mobile number when authentication is configured."]
-  ];
-  return <div className="space-y-9 pb-10">
-    <header className="flex items-center justify-between gap-3">
-      <Link href="/" className="text-2xl font-extrabold tracking-tight text-forest sm:text-3xl">KRISHIWALE <span>🌱</span></Link>
-      <div className="flex items-center gap-3"><button className="text-sm font-semibold" onClick={toggle}>{hi ? "English" : "हिंदी"}</button><Link href="/login" className="rounded-xl border border-forest px-4 py-2 text-sm font-bold">{hi ? "लॉग इन" : "Login"}</Link></div>
-    </header>
-    <section className="overflow-hidden rounded-3xl bg-forest px-6 py-9 text-white sm:px-9 sm:py-14">
-      <p className="text-sm font-bold uppercase tracking-[.18em] text-lime-200">{hi ? "आपका खेती का साथी" : "YOUR FARMING COMPANION"}</p>
-      <h1 className="mt-4 max-w-2xl text-4xl font-extrabold leading-tight sm:text-5xl">{hi ? "बेहतर खेती की शुरुआत यहीं से।" : "A smarter companion for every farm."}</h1>
-      <p className="mt-5 max-w-xl text-base leading-7 text-white/85 sm:text-lg">{hi ? "अपने खेतों का रिकॉर्ड रखें और फसल की समस्या की तस्वीर विशेषज्ञ समीक्षा के लिए भेजें।" : "Organise your farm details, keep track of your plots and send crop photos for expert review."}</p>
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row"><Link href="/login" className="rounded-xl bg-white px-6 py-3 text-center font-bold text-forest">{hi ? "शुरू करें" : "Get started"}</Link><a href="#features" className="rounded-xl border border-white/50 px-6 py-3 text-center font-semibold">{hi ? "सुविधाएँ देखें" : "Explore features"}</a></div>
-    </section>
-    <section id="features" className="space-y-4">
-      <div><p className="text-xs font-extrabold tracking-[.16em] text-soil">{hi ? "KRISHIWALE की सुविधाएँ" : "MADE FOR FARMERS"}</p><h2 className="mt-2 text-2xl font-extrabold">{hi ? "आपके खेत, एक जगह" : "Everything starts with your farm"}</h2></div>
-      <div className="grid gap-4 sm:grid-cols-2">{features.map(([icon,title,desc])=><article className="rounded-2xl border border-forest/10 bg-white p-5 shadow-sm" key={title}><div className="text-3xl">{icon}</div><h3 className="mt-3 font-bold">{title}</h3><p className="mt-2 text-sm leading-6 text-forest/70">{desc}</p></article>)}</div>
-    </section>
-    <section className="rounded-3xl border border-forest/10 bg-white p-6 text-center shadow-sm"><h2 className="text-2xl font-extrabold">{hi ? "अपने खेत की जानकारी जोड़ें" : "Start by adding your farm"}</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-forest/70">{hi ? "अपना अकाउंट बनाएं और खेत का रिकॉर्ड शुरू करें।" : "Create your account and begin building your farm profile."}</p><Link href="/login" className="btn mt-5 inline-block sm:max-w-xs">{hi ? "मोबाइल से लॉगिन करें" : "Continue with phone"}</Link></section>
-    <footer className="text-center text-xs text-forest/60">© {new Date().getFullYear()} KRISHIWALE · {hi ? "आपका खेती का साथी" : "Your farming companion"}</footer>
-  </div>;
+import {useI18n} from "@/lib/i18n";
+import LanguagePicker from "@/components/LanguagePicker";
+export default function LandingPage(){
+ const{t}=useI18n();
+ const features=[["🌾",t("farmsTitle"),t("farmDesc")],["📷",t("photoTitle"),t("photoDesc")],["📱",t("mobileTitle"),t("mobileDesc")],["🔐",t("otpTitle"),t("otpDesc")]];
+ return <div className="mx-auto max-w-6xl space-y-10 pb-12">
+  <header className="flex flex-wrap items-center justify-between gap-4"><Link href="/" className="text-2xl font-black tracking-tight text-forest sm:text-3xl">KRISHIWALE <span>🌱</span></Link><div className="flex flex-wrap items-center gap-3"><LanguagePicker/><Link href="/login" className="rounded-xl bg-forest px-5 py-2.5 text-sm font-bold text-white">{t("login")}</Link></div></header>
+  <section className="relative overflow-hidden rounded-[2rem] bg-[#183f2c] px-6 py-12 text-white shadow-xl sm:px-12 sm:py-16"><div className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full border-[48px] border-white/[.06]"/><div className="relative max-w-3xl"><p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#c8e66a]">{t("madeFor")}</p><h1 className="mt-5 text-4xl font-black leading-tight sm:text-6xl">{t("hero")}</h1><p className="mt-5 max-w-2xl text-base leading-7 text-white/80 sm:text-lg">{t("intro")}</p><div className="mt-8 flex flex-wrap gap-3"><Link href="/login" className="rounded-2xl bg-[#c8e66a] px-6 py-3.5 font-extrabold text-[#183f2c]">{t("getStarted")} ↗</Link><a href="#features" className="rounded-2xl border border-white/30 px-6 py-3.5 font-bold text-white">{t("explore")}</a></div></div></section>
+  <section id="features" className="space-y-5"><div><p className="text-xs font-black tracking-[.18em] text-[#68804d]">{t("features")}</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{t("farmsTitle")}</h2></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{features.map(([icon,title,desc])=><article key={title} className="rounded-3xl border border-[#e4eadd] bg-white p-5 shadow-sm"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eef4e7] text-2xl">{icon}</div><h3 className="mt-5 font-extrabold">{title}</h3><p className="mt-2 text-sm leading-6 text-[#68796d]">{desc}</p></article>)}</div></section>
+  <section className="flex flex-col items-start justify-between gap-5 rounded-3xl border border-[#e3eadd] bg-[#edf3e5] p-7 sm:flex-row sm:items-center sm:p-9"><div><h2 className="text-2xl font-black">{t("getStarted")}</h2><p className="mt-2 text-sm text-[#68796d]">{t("intro")}</p></div><Link href="/login" className="rounded-2xl bg-forest px-6 py-3 font-bold text-white">{t("continue")} ↗</Link></section>
+  <footer className="border-t border-[#e5eadd] pt-5 text-center text-xs text-[#7b897c]">© {new Date().getFullYear()} KRISHIWALE · {t("tag")}</footer>
+ </div>;
 }
