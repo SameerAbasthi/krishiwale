@@ -1,0 +1,10 @@
+{
+  "_note": "Section 9 validation gate. Set every value with plant pathologists before training. While any value is null, no model can be enabled.",
+  "min_per_class_recall": null,
+  "min_per_class_precision": null,
+  "max_expected_calibration_error": null,
+  "escalation_confidence": null,
+  "min_unsupported_rejection_rate": null,
+  "agreed_by": [],
+  "agreed_on": null
+}
