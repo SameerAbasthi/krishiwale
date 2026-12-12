@@ -8,35 +8,21 @@ import { useI18n } from "@/lib/i18n";
 import LanguagePicker from "@/components/LanguagePicker";
 
 const cleanDigits = (value: string, max: number) => value.replace(/[^\d]/g, "").slice(0, max);
+const RESEND_SECONDS = 60;
 
-// Handles pasted/autofilled numbers like "+91 98765 43210", "919876543210" or "09876543210".
-const cleanPhone = (value: string) => {
-  let digits = value.replace(/[^\d]/g, "");
-  if (digits.length > 10 && digits.startsWith("91")) digits = digits.slice(2);
-  else if (digits.length > 10 && digits.startsWith("0")) digits = digits.replace(/^0+/, "");
-  return digits.slice(0, 10);
-};
-
-const RESEND_SECONDS = 60; // Supabase allows one SMS per phone number per 60s by default
-
-// Turn raw Supabase errors into messages a farmer (and you, while debugging) can act on.
 function friendlyAuthError(error: unknown, hi: boolean): string {
-  const e = error as { message?: string; code?: string; status?: number } | null;
+  const e = error as { message?: string; code?: string } | null;
   const msg = (e?.message || "").toLowerCase();
   const code = (e?.code || "").toLowerCase();
-  if (code === "over_sms_send_rate_limit" || msg.includes("only request this after") || msg.includes("rate limit")) {
-    return hi ? "कृपया 1 मिनट रुककर दोबारा OTP मँगाएँ।" : "Please wait a minute before requesting another OTP.";
+
+  if (code.includes("rate") || msg.includes("rate limit") || msg.includes("after")) {
+    return hi ? "कृपया 1 मिनट रुककर दोबारा OTP मँगाएँ।" : "Please wait a minute before requesting another code.";
   }
   if (code === "otp_expired" || msg.includes("expired") || msg.includes("invalid")) {
-    return hi ? "OTP गलत है या समाप्त हो गया है। दोबारा OTP भेजें।" : "That OTP is wrong or has expired. Please request a new one.";
+    return hi ? "OTP गलत है या समाप्त हो गया है। नया OTP मँगाएँ।" : "That code is incorrect or expired. Please request a new one.";
   }
-  if (code === "phone_provider_disabled" || msg.includes("unsupported phone provider")) {
-    return "Phone login is not enabled. (Admin: enable the Phone provider in Supabase → Authentication → Providers.)";
-  }
-  if (code === "sms_send_failed" || msg.includes("sms") || msg.includes("twilio") || msg.includes("provider")) {
-    return hi
-      ? "SMS भेजने में समस्या है। कृपया बाद में पुनः प्रयास करें।"
-      : "The SMS could not be sent. Please try again shortly. (Admin: check the Supabase phone provider / SMS gateway settings.)";
+  if (msg.includes("email") && (msg.includes("disabled") || msg.includes("not enabled"))) {
+    return hi ? "ईमेल लॉगिन सक्षम नहीं है। Supabase में Email provider चालू करें।" : "Email login is not enabled. Enable the Email provider in Supabase Authentication settings.";
   }
   if (msg.includes("failed to fetch") || msg.includes("network")) {
     return hi ? "इंटरनेट कनेक्शन जाँचें और दोबारा प्रयास करें।" : "Network problem. Check your connection and try again.";
@@ -46,7 +32,7 @@ function friendlyAuthError(error: unknown, hi: boolean): string {
 
 export default function Login() {
   const { t, lang } = useI18n();
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [sent, setSent] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -62,29 +48,31 @@ export default function Login() {
   }, [seconds]);
 
   async function sendOtp() {
-    if (!/^\d{10}$/.test(phone)) {
-      setErr(lang === "hi" ? "10 अंकों का मोबाइल नंबर दर्ज करें।" : "Enter a valid 10-digit Indian mobile number.");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setErr(hi ? "सही ईमेल पता दर्ज करें।" : "Enter a valid email address.");
       return;
     }
     if (!configured) {
-      setErr("Login service is not configured. Please contact support.");
+      setErr(hi ? "लॉगिन सेवा कॉन्फ़िगर नहीं है। सहायता से संपर्क करें।" : "Login service is not configured. Please contact support.");
       return;
     }
-
     if (busy) return;
+
     setBusy(true);
     setErr("");
     try {
       const { error } = await supabase.auth.signInWithOtp({
-        phone: `+91${phone}`,
+        email: normalizedEmail,
         options: { shouldCreateUser: true },
       });
       if (error) throw error;
+      setEmail(normalizedEmail);
       setSent(true);
       setOtp("");
       setSeconds(RESEND_SECONDS);
     } catch (error) {
-      console.error("signInWithOtp failed", error);
+      console.error("email signInWithOtp failed", error);
       setErr(friendlyAuthError(error, hi));
     } finally {
       setBusy(false);
@@ -93,26 +81,26 @@ export default function Login() {
 
   async function verifyOtp() {
     if (!/^\d{6}$/.test(otp)) {
-      setErr(lang === "hi" ? "6 अंकों का OTP दर्ज करें।" : "Enter the 6-digit OTP.");
+      setErr(hi ? "6 अंकों का OTP दर्ज करें।" : "Enter the 6-digit verification code.");
       return;
     }
     if (!configured) {
-      setErr("Login service is not configured. Please contact support.");
+      setErr(hi ? "लॉगिन सेवा कॉन्फ़िगर नहीं है। सहायता से संपर्क करें।" : "Login service is not configured. Please contact support.");
       return;
     }
-
     if (busy) return;
+
     setBusy(true);
     setErr("");
     try {
       const { data, error } = await supabase.auth.verifyOtp({
-        phone: `+91${phone}`,
+        email: email.trim().toLowerCase(),
         token: otp,
-        type: "sms",
+        type: "email",
       });
       if (error) throw error;
-      if (!data.session) throw new Error("OTP was accepted but no login session was returned. Please try again.");
-      // Returning farmers who already have a profile go straight to the dashboard.
+      if (!data.session) throw new Error("The code was accepted but no login session was returned. Please try again.");
+
       const { data: profile } = await supabase
         .from("farmer_profiles")
         .select("user_id")
@@ -120,14 +108,14 @@ export default function Login() {
         .maybeSingle();
       router.replace(profile ? "/home" : "/onboarding");
     } catch (error) {
-      console.error("verifyOtp failed", error);
+      console.error("email verifyOtp failed", error);
       setErr(friendlyAuthError(error, hi));
     } finally {
       setBusy(false);
     }
   }
 
-  function changePhone() {
+  function changeEmail() {
     setSent(false);
     setOtp("");
     setSeconds(0);
@@ -155,36 +143,36 @@ export default function Login() {
         }}
       >
         <label className="block space-y-2 font-semibold">
-          {t("phone")}
-          <div className="flex gap-2">
-            <span className="flex items-center rounded-xl border border-forest/20 bg-mist px-3">+91</span>
-            <input
-              className="field"
-              aria-label={t("phone")}
-              autoComplete="tel-national"
-              inputMode="numeric"
-              type="tel"
-              value={phone}
-              placeholder="10-digit mobile number"
-              onChange={(event) => setPhone(cleanPhone(event.target.value))}
-              disabled={busy || sent}
-            />
-          </div>
+          {hi ? "ईमेल पता" : "Email address"}
+          <input
+            className="field"
+            aria-label={hi ? "ईमेल पता" : "Email address"}
+            autoComplete="email"
+            inputMode="email"
+            type="email"
+            value={email}
+            placeholder="name@example.com"
+            onChange={(event) => setEmail(event.target.value)}
+            disabled={busy || sent}
+            required
+          />
         </label>
         {sent && (
           <>
-            <p className="text-sm text-forest/70" aria-live="polite">OTP sent to +91 {phone}. Check your SMS inbox.</p>
+            <p className="text-sm text-forest/70" aria-live="polite">
+              {hi ? `OTP ${email} पर भेजा गया है। अपना इनबॉक्स देखें।` : `A verification code was sent to ${email}. Check your inbox and spam folder.`}
+            </p>
             <label className="block space-y-2 font-semibold">
-              {t("otp")}
+              {hi ? "6 अंकों का OTP" : "6-digit verification code"}
               <input
                 className="field"
-                aria-label={t("otp")}
+                aria-label={hi ? "6 अंकों का OTP" : "6-digit verification code"}
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 type="text"
                 value={otp}
                 maxLength={6}
-                placeholder="6-digit OTP"
+                placeholder="123456"
                 onChange={(event) => setOtp(cleanDigits(event.target.value, 6))}
                 disabled={busy}
               />
@@ -195,15 +183,17 @@ export default function Login() {
         <button
           type="submit"
           className="btn"
-          disabled={!configured || busy || phone.length !== 10 || (sent && otp.length !== 6)}
+          disabled={!configured || busy || !email.trim() || (sent && otp.length !== 6)}
         >
-          {busy ? t("loading") : sent ? t("verify") : t("send")}
+          {busy ? t("loading") : sent ? t("verify") : (hi ? "ईमेल पर OTP भेजें" : "Send email OTP")}
         </button>
         {sent && (
           <div className="flex items-center justify-between gap-3 text-sm">
-            <button type="button" className="font-semibold text-forest underline" onClick={changePhone} disabled={busy}>Change number</button>
+            <button type="button" className="font-semibold text-forest underline" onClick={changeEmail} disabled={busy}>
+              {hi ? "ईमेल बदलें" : "Change email"}
+            </button>
             <button type="button" className="font-semibold text-forest underline disabled:opacity-40" onClick={sendOtp} disabled={busy || seconds > 0}>
-              {seconds > 0 ? `Resend OTP in ${seconds}s` : "Resend OTP"}
+              {seconds > 0 ? (hi ? `${seconds} सेकंड में फिर भेजें` : `Resend in ${seconds}s`) : (hi ? "OTP फिर भेजें" : "Resend OTP")}
             </button>
           </div>
         )}
