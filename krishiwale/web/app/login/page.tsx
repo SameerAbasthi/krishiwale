@@ -9,6 +9,41 @@ import LanguagePicker from "@/components/LanguagePicker";
 
 const cleanDigits = (value: string, max: number) => value.replace(/[^\d]/g, "").slice(0, max);
 
+// Handles pasted/autofilled numbers like "+91 98765 43210", "919876543210" or "09876543210".
+const cleanPhone = (value: string) => {
+  let digits = value.replace(/[^\d]/g, "");
+  if (digits.length > 10 && digits.startsWith("91")) digits = digits.slice(2);
+  else if (digits.length > 10 && digits.startsWith("0")) digits = digits.replace(/^0+/, "");
+  return digits.slice(0, 10);
+};
+
+const RESEND_SECONDS = 60; // Supabase allows one SMS per phone number per 60s by default
+
+// Turn raw Supabase errors into messages a farmer (and you, while debugging) can act on.
+function friendlyAuthError(error: unknown, hi: boolean): string {
+  const e = error as { message?: string; code?: string; status?: number } | null;
+  const msg = (e?.message || "").toLowerCase();
+  const code = (e?.code || "").toLowerCase();
+  if (code === "over_sms_send_rate_limit" || msg.includes("only request this after") || msg.includes("rate limit")) {
+    return hi ? "कृपया 1 मिनट रुककर दोबारा OTP मँगाएँ।" : "Please wait a minute before requesting another OTP.";
+  }
+  if (code === "otp_expired" || msg.includes("expired") || msg.includes("invalid")) {
+    return hi ? "OTP गलत है या समाप्त हो गया है। दोबारा OTP भेजें।" : "That OTP is wrong or has expired. Please request a new one.";
+  }
+  if (code === "sms_send_failed" || msg.includes("sms") || msg.includes("twilio") || msg.includes("provider")) {
+    return hi
+      ? "SMS भेजने में समस्या है। कृपया बाद में पुनः प्रयास करें।"
+      : "The SMS could not be sent. Please try again shortly. (Admin: check the Supabase phone provider / SMS gateway settings.)";
+  }
+  if (code === "phone_provider_disabled" || msg.includes("unsupported phone provider")) {
+    return "Phone login is not enabled. (Admin: enable the Phone provider in Supabase → Authentication → Providers.)";
+  }
+  if (msg.includes("failed to fetch") || msg.includes("network")) {
+    return hi ? "इंटरनेट कनेक्शन जाँचें और दोबारा प्रयास करें।" : "Network problem. Check your connection and try again.";
+  }
+  return e?.message || (hi ? "कुछ गड़बड़ हुई। दोबारा प्रयास करें।" : "Something went wrong. Please try again.");
+}
+
 export default function Login() {
   const { t, lang } = useI18n();
   const [phone, setPhone] = useState("");
@@ -18,6 +53,7 @@ export default function Login() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
+  const hi = lang === "hi";
 
   useEffect(() => {
     if (seconds <= 0) return;
@@ -35,6 +71,7 @@ export default function Login() {
       return;
     }
 
+    if (busy) return;
     setBusy(true);
     setErr("");
     try {
@@ -45,9 +82,10 @@ export default function Login() {
       if (error) throw error;
       setSent(true);
       setOtp("");
-      setSeconds(30);
+      setSeconds(RESEND_SECONDS);
     } catch (error) {
-      setErr(error instanceof Error ? error.message : "Could not send OTP. Please try again.");
+      console.error("signInWithOtp failed", error);
+      setErr(friendlyAuthError(error, hi));
     } finally {
       setBusy(false);
     }
@@ -63,6 +101,7 @@ export default function Login() {
       return;
     }
 
+    if (busy) return;
     setBusy(true);
     setErr("");
     try {
@@ -73,9 +112,16 @@ export default function Login() {
       });
       if (error) throw error;
       if (!data.session) throw new Error("OTP was accepted but no login session was returned. Please try again.");
-      router.replace("/onboarding");
+      // Returning farmers who already have a profile go straight to the dashboard.
+      const { data: profile } = await supabase
+        .from("farmer_profiles")
+        .select("user_id")
+        .eq("user_id", data.session.user.id)
+        .maybeSingle();
+      router.replace(profile ? "/home" : "/onboarding");
     } catch (error) {
-      setErr(error instanceof Error ? error.message : "OTP verification failed. Please check the code and try again.");
+      console.error("verifyOtp failed", error);
+      setErr(friendlyAuthError(error, hi));
     } finally {
       setBusy(false);
     }
@@ -100,7 +146,14 @@ export default function Login() {
         <p className="mt-2 text-sm text-white/80">{t("tag")}</p>
       </section>
       {!configured && <p className="err" role="alert">{t("config")}</p>}
-      <section className="space-y-4 rounded-3xl bg-white p-6 shadow-sm">
+      <form
+        className="space-y-4 rounded-3xl bg-white p-6 shadow-sm"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (sent) void verifyOtp();
+          else void sendOtp();
+        }}
+      >
         <label className="block space-y-2 font-semibold">
           {t("phone")}
           <div className="flex gap-2">
@@ -112,9 +165,8 @@ export default function Login() {
               inputMode="numeric"
               type="tel"
               value={phone}
-              maxLength={10}
               placeholder="10-digit mobile number"
-              onChange={(event) => setPhone(cleanDigits(event.target.value, 10))}
+              onChange={(event) => setPhone(cleanPhone(event.target.value))}
               disabled={busy || sent}
             />
           </div>
@@ -141,21 +193,21 @@ export default function Login() {
         )}
         {err && <p className="err" role="alert">{err}</p>}
         <button
+          type="submit"
           className="btn"
           disabled={!configured || busy || phone.length !== 10 || (sent && otp.length !== 6)}
-          onClick={sent ? verifyOtp : sendOtp}
         >
           {busy ? t("loading") : sent ? t("verify") : t("send")}
         </button>
         {sent && (
           <div className="flex items-center justify-between gap-3 text-sm">
-            <button className="font-semibold text-forest underline" onClick={changePhone} disabled={busy}>Change number</button>
-            <button className="font-semibold text-forest underline disabled:opacity-40" onClick={sendOtp} disabled={busy || seconds > 0}>
+            <button type="button" className="font-semibold text-forest underline" onClick={changePhone} disabled={busy}>Change number</button>
+            <button type="button" className="font-semibold text-forest underline disabled:opacity-40" onClick={sendOtp} disabled={busy || seconds > 0}>
               {seconds > 0 ? `Resend OTP in ${seconds}s` : "Resend OTP"}
             </button>
           </div>
         )}
-      </section>
+      </form>
       <p className="text-center text-sm text-forest/60"><Link href="/" className="underline">{t("backHome")}</Link></p>
     </div>
   );
