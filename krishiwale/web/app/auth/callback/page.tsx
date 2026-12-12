@@ -1,28 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 export default function AuthCallback() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [message, setMessage] = useState("Completing your Google sign-in...");
 
   useEffect(() => {
     let active = true;
     async function completeSignIn() {
-      const authError = searchParams.get("error_description") || searchParams.get("error");
+      const params = new URLSearchParams(window.location.search);
+      const authError = params.get("error_description") || params.get("error");
       if (authError) {
         if (active) {
-          setMessage(decodeURIComponent(authError.replace(/\+/g, " ")));
+          setMessage(authError.replace(/\+/g, " "));
           window.setTimeout(() => router.replace("/login"), 2500);
         }
         return;
       }
 
       try {
-        const code = searchParams.get("code");
+        const code = params.get("code");
         if (code) {
           const { error } = await supabase.auth.exchangeCodeForSession(code);
           if (error) throw error;
@@ -48,7 +48,7 @@ export default function AuthCallback() {
     }
     void completeSignIn();
     return () => { active = false; };
-  }, [router, searchParams]);
+  }, [router]);
 
   return (
     <main className="mx-auto max-w-lg py-16 text-center">
