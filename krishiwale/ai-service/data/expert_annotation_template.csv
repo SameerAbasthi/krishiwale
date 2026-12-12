@@ -1,0 +1,1 @@
+image_id,image_path,sha256,source_id,consent_status,permitted_use,crop,crop_variety,plant_part,capture_date,state,district_block_if_consented,collection_session_id,plant_id,label_mode,diagnosis_labels,expert_name_or_id,expert_qualification,annotation_date,adjudication_status,unknown_or_unsupported,notes
