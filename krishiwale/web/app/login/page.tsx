@@ -30,13 +30,13 @@ function friendlyAuthError(error: unknown, hi: boolean): string {
   if (code === "otp_expired" || msg.includes("expired") || msg.includes("invalid")) {
     return hi ? "OTP गलत है या समाप्त हो गया है। दोबारा OTP भेजें।" : "That OTP is wrong or has expired. Please request a new one.";
   }
+  if (code === "phone_provider_disabled" || msg.includes("unsupported phone provider")) {
+    return "Phone login is not enabled. (Admin: enable the Phone provider in Supabase → Authentication → Providers.)";
+  }
   if (code === "sms_send_failed" || msg.includes("sms") || msg.includes("twilio") || msg.includes("provider")) {
     return hi
       ? "SMS भेजने में समस्या है। कृपया बाद में पुनः प्रयास करें।"
       : "The SMS could not be sent. Please try again shortly. (Admin: check the Supabase phone provider / SMS gateway settings.)";
-  }
-  if (code === "phone_provider_disabled" || msg.includes("unsupported phone provider")) {
-    return "Phone login is not enabled. (Admin: enable the Phone provider in Supabase → Authentication → Providers.)";
   }
   if (msg.includes("failed to fetch") || msg.includes("network")) {
     return hi ? "इंटरनेट कनेक्शन जाँचें और दोबारा प्रयास करें।" : "Network problem. Check your connection and try again.";
