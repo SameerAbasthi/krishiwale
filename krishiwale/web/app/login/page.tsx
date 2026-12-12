@@ -27,6 +27,7 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetSent, setResetSent] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,6 +37,31 @@ export default function Login() {
     const { data: profile, error } = await supabase.from("farmer_profiles").select("user_id").eq("user_id", userId).maybeSingle();
     if (error) console.error("farmer profile lookup failed", error);
     router.replace(profile ? "/home" : "/onboarding");
+  }
+
+  async function sendPasswordReset() {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+      setErr(hi ? "पहले अपना सही ईमेल पता दर्ज करें।" : "Enter your email address first.");
+      return;
+    }
+    if (!configured || busy) return;
+    setBusy(true);
+    setErr("");
+    setNotice("");
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+        redirectTo: `${window.location.origin}/reset-password/`,
+      });
+      if (error) throw error;
+      setResetSent(true);
+      setNotice(hi ? "यदि इस ईमेल से खाता मौजूद है, तो पासवर्ड रीसेट लिंक भेज दिया गया है।" : "If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.");
+    } catch (error) {
+      const message = authMessage(error);
+      setErr(hi ? `रीसेट अनुरोध विफल: ${message}` : message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -92,6 +118,7 @@ export default function Login() {
     setMode(next);
     setErr("");
     setNotice("");
+    setResetSent(false);
     setPassword("");
     setConfirmPassword("");
   }
@@ -129,6 +156,7 @@ export default function Login() {
           {hi ? "पासवर्ड दोबारा दर्ज करें" : "Confirm password"}
           <input className="field" autoComplete="new-password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={busy} minLength={8} required />
         </label>}
+        {mode === "login" && <button type="button" className="text-sm font-semibold text-forest underline disabled:opacity-50" onClick={() => void sendPasswordReset()} disabled={busy || resetSent}>{hi ? "पासवर्ड भूल गए?" : "Forgot password?"}</button>}
         {err && <p className="err" role="alert">{err}</p>}
         {notice && <p className="rounded-xl bg-mist p-4 text-sm text-forest" role="status">{notice}</p>}
         <button type="submit" className="btn" disabled={!configured || busy || !email.trim() || !password || (mode === "signup" && !confirmPassword)}>
