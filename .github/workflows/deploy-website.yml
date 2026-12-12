@@ -1,6 +1,14 @@
-name: Deploy KRISHIWALE website
+name: Validate KRISHIWALE website
 
 on:
+  pull_request:
+    paths:
+      - "krishiwale/web/**"
+      - "package.json"
+      - "package-lock.json"
+      - "wrangler.jsonc"
+      - ".nvmrc"
+      - ".github/workflows/deploy-website.yml"
   push:
     branches:
       - master
@@ -14,11 +22,11 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: krishiwale-website-production
+  group: krishiwale-website-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -33,43 +41,21 @@ jobs:
           node-version: "20"
           cache: npm
 
-      - name: Validate deployment configuration
-        shell: bash
-        env:
-          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL }}
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          missing=()
-          [[ -n "$SUPABASE_URL" ]] || missing+=("NEXT_PUBLIC_SUPABASE_URL")
-          [[ -n "$SUPABASE_ANON_KEY" ]] || missing+=("NEXT_PUBLIC_SUPABASE_ANON_KEY")
-          [[ -n "$API_BASE_URL" ]] || echo "::notice::NEXT_PUBLIC_API_BASE_URL is empty; only leave it empty if the frontend intentionally uses no separate API."
-          [[ -n "$CF_API_TOKEN" ]] || missing+=("CLOUDFLARE_API_TOKEN")
-          [[ -n "$CF_ACCOUNT_ID" ]] || missing+=("CLOUDFLARE_ACCOUNT_ID")
-          if (( ${#missing[@]} )); then
-            printf '::error::Missing required GitHub Actions secrets: %s\n' "${missing[*]}"
-            exit 1
-          fi
-          echo "Deployment secrets are present (values are not displayed)."
-
       - name: Install root dependencies
         run: npm ci
 
       - name: Build static website
         run: npm run build
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL }}
 
       - name: Verify static export
         run: test -s krishiwale/web/out/index.html
 
-      - name: Deploy website Worker
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy --config wrangler.jsonc
+      - name: Verify expected routes
+        shell: bash
+        run: |
+          for route in index.html login/index.html onboarding/index.html home/index.html scan/index.html; do
+            test -s "krishiwale/web/out/$route" || {
+              echo "::error::Missing static route: $route"
+              exit 1
+            }
+          done
