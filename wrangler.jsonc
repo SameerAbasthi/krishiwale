@@ -1,13 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "krishiwale",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-11",
   "observability": {
     "enabled": true
   },
+  "vars": {
+    "SUPABASE_URL": "https://mltsogfaxjgkonfmoseb.supabase.co"
+  },
   "assets": {
     "directory": "./krishiwale/web/out",
+    "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "html_handling": "force-trailing-slash"
+    "html_handling": "force-trailing-slash",
+    "run_worker_first": ["/sb/*"]
   }
 }
