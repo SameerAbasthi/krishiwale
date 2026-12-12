@@ -1,105 +1,99 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase, configured } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import LanguagePicker from "@/components/LanguagePicker";
 
-const RESEND_SECONDS = 60;
+type Mode = "signup" | "login";
 
-function friendlyAuthError(error: unknown, hi: boolean): string {
-  const e = error as { message?: string; code?: string } | null;
+function authMessage(error: unknown): string {
+  const e = error as { message?: string } | null;
   const msg = (e?.message || "").toLowerCase();
-  if (msg.includes("rate limit") || msg.includes("after")) {
-    return hi ? "कृपया 1 मिनट रुककर दोबारा लिंक मँगाएँ।" : "Please wait a minute before requesting another link.";
-  }
-  if (msg.includes("failed to fetch") || msg.includes("network")) {
-    return hi ? "इंटरनेट कनेक्शन जाँचें और दोबारा प्रयास करें।" : "Network problem. Check your connection and try again.";
-  }
-  return e?.message || (hi ? "कुछ गड़बड़ हुई। दोबारा प्रयास करें।" : "Something went wrong. Please try again.");
+  if (msg.includes("already registered") || msg.includes("already exists") || msg.includes("user_already_exists")) return "An account with this email already exists. Please log in.";
+  if (msg.includes("invalid login credentials")) return "Incorrect email or password.";
+  if (msg.includes("password") && (msg.includes("least") || msg.includes("short"))) return "Password must be at least 8 characters.";
+  if (msg.includes("email not confirmed")) return "Email confirmation is enabled in Supabase. Disable it in Authentication settings to create accounts without email links.";
+  if (msg.includes("failed to fetch") || msg.includes("network")) return "Network problem. Check your connection and try again.";
+  return e?.message || "Something went wrong. Please try again.";
 }
 
 export default function Login() {
   const { t, lang } = useI18n();
+  const hi = lang === "hi";
+  const [mode, setMode] = useState<Mode>("signup");
   const [email, setEmail] = useState("");
-  const [sent, setSent] = useState(false);
-  const [seconds, setSeconds] = useState(0);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [err, setErr] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
-  const hi = lang === "hi";
 
   async function continueToAccount(userId: string) {
-    const { data: profile } = await supabase
-      .from("farmer_profiles")
-      .select("user_id")
-      .eq("user_id", userId)
-      .maybeSingle();
+    const { data: profile, error } = await supabase.from("farmer_profiles").select("user_id").eq("user_id", userId).maybeSingle();
+    if (error) console.error("farmer profile lookup failed", error);
     router.replace(profile ? "/home" : "/onboarding");
   }
 
-  // Supabase verifies the email link and restores the session on this page.
-  useEffect(() => {
-    let active = true;
-    const finish = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (active && session?.user?.id) await continueToAccount(session.user.id);
-    };
-    void finish();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active && session?.user?.id) {
-        window.setTimeout(() => { if (active) void continueToAccount(session.user.id); }, 0);
-      }
-    });
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (seconds <= 0) return;
-    const timer = window.setTimeout(() => setSeconds((value) => Math.max(0, value - 1)), 1000);
-    return () => window.clearTimeout(timer);
-  }, [seconds]);
-
-  async function sendSignInLink() {
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
     const normalizedEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setErr(hi ? "सही ईमेल पता दर्ज करें।" : "Enter a valid email address.");
       return;
     }
-    if (!configured) {
-      setErr(hi ? "लॉगिन सेवा कॉन्फ़िगर नहीं है। सहायता से संपर्क करें।" : "Login service is not configured. Please contact support.");
+    if (password.length < 8) {
+      setErr(hi ? "पासवर्ड कम से कम 8 अक्षरों का होना चाहिए।" : "Password must be at least 8 characters.");
       return;
     }
-    if (busy) return;
+    if (mode === "signup" && password !== confirmPassword) {
+      setErr(hi ? "दोनों पासवर्ड मेल नहीं खाते।" : "Passwords do not match.");
+      return;
+    }
+    if (!configured) {
+      setErr(hi ? "लॉगिन सेवा कॉन्फ़िगर नहीं है।" : "Login service is not configured.");
+      return;
+    }
+
     setBusy(true);
     setErr("");
+    setNotice("");
     try {
-      const redirectTo = `${window.location.origin}/login/`;
-      const { error } = await supabase.auth.signInWithOtp({
-        email: normalizedEmail,
-        options: { shouldCreateUser: true, emailRedirectTo: redirectTo },
-      });
-      if (error) throw error;
-      setEmail(normalizedEmail);
-      setSent(true);
-      setSeconds(RESEND_SECONDS);
+      if (mode === "signup") {
+        const { data, error } = await supabase.auth.signUp({ email: normalizedEmail, password });
+        if (error) throw error;
+        if (data.session?.user) {
+          await continueToAccount(data.session.user.id);
+        } else {
+          setNotice(hi
+            ? "खाता बन गया है। ईमेल पुष्टि चालू होने पर पुष्टि ईमेल आवश्यक होगा। बिना ईमेल लिंक के उपयोग के लिए Supabase में Email confirmations बंद करें।"
+            : "Your account was created. Supabase email confirmation is currently required. To avoid confirmation links, disable Email confirmations in Supabase Authentication settings.");
+        }
+      } else {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+        if (error) throw error;
+        if (!data.session?.user) throw new Error("Login session was not created. Please try again.");
+        await continueToAccount(data.session.user.id);
+      }
     } catch (error) {
-      console.error("email sign-in link failed", error);
-      setErr(friendlyAuthError(error, hi));
+      console.error("email/password authentication failed", error);
+      const message = authMessage(error);
+      setErr(hi ? `आवेदन विफल: ${message}` : message);
     } finally {
       setBusy(false);
     }
   }
 
-  function changeEmail() {
-    setSent(false);
-    setSeconds(0);
+  function changeMode(next: Mode) {
+    setMode(next);
     setErr("");
+    setNotice("");
+    setPassword("");
+    setConfirmPassword("");
   }
 
   return (
@@ -110,47 +104,36 @@ export default function Login() {
       </header>
       <section className="rounded-3xl bg-forest p-6 text-white">
         <p className="text-sm font-bold tracking-widest text-lime-200">{t("welcome")}</p>
-        <h1 className="mt-3 text-3xl font-extrabold">{t("login")}</h1>
+        <h1 className="mt-3 text-3xl font-extrabold">{mode === "signup" ? (hi ? "खाता बनाएँ" : "Create account") : t("login")}</h1>
         <p className="mt-2 text-sm text-white/80">{t("tag")}</p>
       </section>
+      <div className="grid grid-cols-2 rounded-full bg-white p-1 shadow-sm" role="tablist" aria-label="Account action">
+        <button type="button" role="tab" aria-selected={mode === "signup"} onClick={() => changeMode("signup")} className={`rounded-full px-3 py-3 text-sm font-bold ${mode === "signup" ? "bg-forest text-white" : "text-forest"}`}>
+          {hi ? "खाता बनाएँ" : "Create account"}
+        </button>
+        <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => changeMode("login")} className={`rounded-full px-3 py-3 text-sm font-bold ${mode === "login" ? "bg-forest text-white" : "text-forest"}`}>
+          {hi ? "लॉगिन" : "Log in"}
+        </button>
+      </div>
       {!configured && <p className="err" role="alert">{t("config")}</p>}
-      <form
-        className="space-y-4 rounded-3xl bg-white p-6 shadow-sm"
-        onSubmit={(event) => { event.preventDefault(); void sendSignInLink(); }}
-      >
+      <form className="space-y-4 rounded-3xl bg-white p-6 shadow-sm" onSubmit={submit}>
         <label className="block space-y-2 font-semibold">
           {hi ? "ईमेल पता" : "Email address"}
-          <input
-            className="field"
-            aria-label={hi ? "ईमेल पता" : "Email address"}
-            autoComplete="email"
-            inputMode="email"
-            type="email"
-            value={email}
-            placeholder="name@example.com"
-            onChange={(event) => setEmail(event.target.value)}
-            disabled={busy || sent}
-            required
-          />
+          <input className="field" autoComplete="email" inputMode="email" type="email" value={email} placeholder="name@example.com" onChange={(event) => setEmail(event.target.value)} disabled={busy} required />
         </label>
-        {sent && (
-          <div className="rounded-xl bg-mist p-4 text-sm text-forest" aria-live="polite">
-            {hi
-              ? `लॉगिन लिंक ${email} पर भेजा गया है। ईमेल खोलें और लिंक पर टैप करें। Inbox और Spam फ़ोल्डर भी देखें।`
-              : `A secure sign-in link was sent to ${email}. Open the email and tap the link to sign in. Check your spam folder too.`}
-          </div>
-        )}
+        <label className="block space-y-2 font-semibold">
+          {hi ? "पासवर्ड" : "Password"}
+          <input className="field" autoComplete={mode === "signup" ? "new-password" : "current-password"} type="password" value={password} placeholder={hi ? "कम से कम 8 अक्षर" : "At least 8 characters"} onChange={(event) => setPassword(event.target.value)} disabled={busy} minLength={8} required />
+        </label>
+        {mode === "signup" && <label className="block space-y-2 font-semibold">
+          {hi ? "पासवर्ड दोबारा दर्ज करें" : "Confirm password"}
+          <input className="field" autoComplete="new-password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={busy} minLength={8} required />
+        </label>}
         {err && <p className="err" role="alert">{err}</p>}
-        <button type="submit" className="btn" disabled={!configured || busy || !email.trim() || (sent && seconds > 0)}>
-          {busy ? t("loading") : sent
-            ? (seconds > 0 ? (hi ? `${seconds} सेकंड में फिर भेजें` : `Resend in ${seconds}s`) : (hi ? "लॉगिन लिंक फिर भेजें" : "Resend sign-in link"))
-            : (hi ? "ईमेल पर लॉगिन लिंक भेजें" : "Send sign-in link")}
+        {notice && <p className="rounded-xl bg-mist p-4 text-sm text-forest" role="status">{notice}</p>}
+        <button type="submit" className="btn" disabled={!configured || busy || !email.trim() || !password || (mode === "signup" && !confirmPassword)}>
+          {busy ? t("loading") : mode === "signup" ? (hi ? "खाता बनाएँ" : "Create account") : (hi ? "लॉगिन करें" : "Log in")}
         </button>
-        {sent && (
-          <button type="button" className="block text-sm font-semibold text-forest underline" onClick={changeEmail} disabled={busy}>
-            {hi ? "ईमेल बदलें" : "Change email"}
-          </button>
-        )}
       </form>
       <p className="text-center text-sm text-forest/60"><Link href="/" className="underline">{t("backHome")}</Link></p>
     </div>
