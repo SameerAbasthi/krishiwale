@@ -72,7 +72,7 @@ export default function Login() {
       setErr(hi ? "सही ईमेल पता दर्ज करें।" : "Enter a valid email address.");
       return;
     }
-    if (password.length < 8) {
+    if (mode === "signup" && password.length < 8) {
       setErr(hi ? "पासवर्ड कम से कम 8 अक्षरों का होना चाहिए।" : "Password must be at least 8 characters.");
       return;
     }
@@ -150,7 +150,7 @@ export default function Login() {
         </label>
         <label className="block space-y-2 font-semibold">
           {hi ? "पासवर्ड" : "Password"}
-          <input className="field" autoComplete={mode === "signup" ? "new-password" : "current-password"} type="password" value={password} placeholder={hi ? "कम से कम 8 अक्षर" : "At least 8 characters"} onChange={(event) => setPassword(event.target.value)} disabled={busy} minLength={8} required />
+          <input className="field" autoComplete={mode === "signup" ? "new-password" : "current-password"} type="password" value={password} placeholder={hi ? "कम से कम 8 अक्षर" : "At least 8 characters"} onChange={(event) => setPassword(event.target.value)} disabled={busy} minLength={mode === "signup" ? 8 : undefined} required />
         </label>
         {mode === "signup" && <label className="block space-y-2 font-semibold">
           {hi ? "पासवर्ड दोबारा दर्ज करें" : "Confirm password"}
