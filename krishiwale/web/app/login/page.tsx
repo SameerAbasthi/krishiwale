@@ -41,7 +41,7 @@ export default function Login() {
 
   async function sendPasswordReset() {
     const normalizedEmail = email.trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setErr(hi ? "पहले अपना सही ईमेल पता दर्ज करें।" : "Enter your email address first.");
       return;
     }
